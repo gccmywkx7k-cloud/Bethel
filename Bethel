@@ -1,0 +1,62 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/admin/categories")({ component: CategoriesAdmin });
+
+function slugify(s: string) {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+function CategoriesAdmin() {
+  const [cats, setCats] = useState<any[]>([]);
+  const [name, setName] = useState("");
+
+  async function reload() {
+    const { data } = await supabase.from("categories").select("*").order("sort_order");
+    setCats(data ?? []);
+  }
+  useEffect(() => { reload(); }, []);
+
+  async function add() {
+    if (!name.trim()) return;
+    const { error } = await supabase.from("categories").insert({ name: name.trim(), slug: slugify(name), sort_order: cats.length });
+    if (error) return toast.error(error.message);
+    setName("");
+    reload();
+  }
+  async function remove(id: string) {
+    if (!confirm("¿Eliminar esta categoría?")) return;
+    await supabase.from("categories").delete().eq("id", id);
+    reload();
+  }
+  async function rename(id: string, newName: string) {
+    await supabase.from("categories").update({ name: newName }).eq("id", id);
+  }
+
+  return (
+    <div>
+      <h1 className="font-display text-3xl">Categorías</h1>
+      <div className="mt-6 flex gap-2">
+        <Input placeholder="Nombre de la categoría" value={name} onChange={(e) => setName(e.target.value)} />
+        <Button onClick={add}><Plus className="h-4 w-4" /> Añadir</Button>
+      </div>
+      <ul className="mt-6 space-y-2">
+        {cats.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 rounded-xl bg-card p-3 ring-1 ring-border">
+            <Input defaultValue={c.name} onBlur={(e) => rename(c.id, e.target.value)} />
+            <span className="text-xs text-muted-foreground">/{c.slug}</span>
+            <button onClick={() => remove(c.id)} className="text-muted-foreground hover:text-destructive">
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
